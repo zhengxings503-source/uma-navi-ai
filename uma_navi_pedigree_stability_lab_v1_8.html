@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101827"><title>UMA-NAVI AI 補正率安定性検証 Lab v1.8</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#141f31;--line:#29384e;--gold:#e8bd58;--muted:#9eacc0;--txt:#f4f6fa}*{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#101b2c,#080e18);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:12px}main{max-width:980px;margin:auto}.brand{color:var(--gold);font-size:12px;letter-spacing:.14em;font-weight:700}h1{font-size:24px;margin:6px 0}h2{font-size:17px;margin:0 0 10px}.muted,.small{color:var(--muted);font-size:12px;line-height:1.65}.panel{background:rgba(20,31,49,.97);border:1px solid var(--line);border-radius:15px;padding:14px;margin:12px 0}button,select{font:inherit}select{width:100%;background:#0b1422;color:var(--txt);border:1px solid var(--line);border-radius:9px;padding:11px;margin:6px 0 10px}button{width:100%;border:0;border-radius:10px;background:var(--gold);color:#17130a;font-weight:750;padding:12px;margin-top:8px}button:disabled{opacity:.45}.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.stat{background:#0d1726;border:1px solid var(--line);border-radius:10px;padding:10px}.num{font-size:22px;color:var(--gold);font-weight:750}.stat div:last-child{font-size:11px;color:var(--muted)}.status{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.6;color:#cbd5e1}.good{color:#8ee0b0}.bad{color:#ffadad}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap}td,th{padding:8px;border-bottom:1px solid var(--line);text-align:right}td:first-child,th:first-child{text-align:left}th{color:var(--gold)}.note{background:#0d1726;border-left:3px solid var(--gold);padding:10px;border-radius:7px;font-size:12px;color:#cbd5e1;line-height:1.7}.sectionhint{margin:-4px 0 10px;color:var(--muted);font-size:12px;line-height:1.6}@media(max-width:480px){body{padding:9px}.panel{padding:11px}.num{font-size:19px}}
+</style></head><body><main>
+<div class="brand">LOCAL RACING · PEDIGREE LAB</div><h1>UMA-NAVI AI</h1><p class="muted">補正率安定性検証 Lab v1.8 — 地方平地競馬専用（帯広ばんえい除外）／既存DB読み取り専用</p>
+<section class="panel"><h2>データベース接続</h2><div id="status" class="status">準備完了。「データを読み込む」を押してください。</div><div class="stats" style="margin-top:12px"><div class="stat"><div class="num" id="racesN">-</div><div>対象レース数</div></div><div class="stat"><div class="num" id="horsesN">-</div><div>出走馬レコード</div></div><div class="stat"><div class="num" id="sireN">-</div><div>父馬の種類数</div></div><div class="stat"><div class="num" id="damsireN">-</div><div>母父馬の種類数</div></div></div><button id="loadBtn">データを読み込む</button></section>
+<section class="panel"><h2>検証条件</h2><label class="small">開始日</label><select id="from" disabled><option>データ読み込み後に選択</option></select><label class="small">終了日</label><select id="to" disabled><option>データ読み込み後に選択</option></select><label class="small">対象競馬場</label><select id="track" disabled><option>全競馬場</option></select><label class="small">検証レース数（期間全体から均等抽出）</label><select id="limit" disabled><option value="1000">1,000レース（まずはこれを推奨）</option><option value="3000">3,000レース</option><option value="5000">5,000レース</option><option value="10000">10,000レース</option><option value="0">全レース（時間がかかります）</option></select><button id="runBtn" disabled>従来の血統分析を開始（v1.1）</button><div id="runStatus" class="status" style="margin-top:10px">先にデータを読み込んでください。</div></section>
+<section class="panel"><h2>血統データの集計状況</h2><div id="coverage" class="small">まだ分析していません。</div></section>
+<section class="panel"><h2>父馬 × 競馬場の事前成績</h2><p class="sectionhint">対象馬自身の過去成績を除外した、同じ父馬の他産駒による対象競馬場での過去実績。対象日の前日までの情報だけを使用します。</p><div class="tablewrap"><table><thead><tr><th>過去の産駒成績判明数</th><th>対象馬</th><th>平均過去判明数</th><th>平均事前勝率*</th><th>対象勝率</th><th>対象複勝率</th></tr></thead><tbody id="sireVenueRows"><tr><td colspan="6">結果なし</td></tr></tbody></table></div></section>
+<section class="panel"><h2>母父馬 × 競馬場の事前成績</h2><p class="sectionhint">母父が同じ馬の過去実績。対象馬自身の過去成績は除外します。</p><div class="tablewrap"><table><thead><tr><th>過去の産駒成績判明数</th><th>対象馬</th><th>平均過去判明数</th><th>平均事前勝率*</th><th>対象勝率</th><th>対象複勝率</th></tr></thead><tbody id="damsireVenueRows"><tr><td colspan="6">結果なし</td></tr></table></div></section>
+<section class="panel"><h2>父馬 × 距離帯の事前成績</h2><p class="sectionhint">同じ父馬の産駒が対象距離帯で残した過去実績。帯広ばんえいは予想対象外です。</p><div class="tablewrap"><table><thead><tr><th>過去の産駒成績判明数</th><th>対象馬</th><th>平均過去判明数</th><th>平均事前勝率*</th><th>対象勝率</th><th>対象複勝率</th></tr></thead><tbody id="sireDistRows"><tr><td colspan="6">結果なし</td></tr></table></div></section>
+<section class="panel"><h2>父馬 × 競馬場の成績比較</h2><p class="sectionhint">対象期間の実績を、同じ競馬場の全出走馬平均と比較します。父馬グループは対象馬10頭以上を表示。勝率・複勝率の差はポイント差です。これは期間内実績の比較表で、事前予測には使用しません。</p><div class="tablewrap"><table><thead><tr><th>父馬</th><th>競馬場</th><th>対象馬</th><th>父馬勝率</th><th>競馬場平均</th><th>勝率差</th><th>父馬複勝率</th><th>競馬場平均</th><th>複勝率差</th></tr></thead><tbody id="sireVenueCompareRows"><tr><td colspan="9">結果なし</td></tr></tbody></table></div></section>
+<section class="panel"><h2>父馬 × 距離帯の成績比較</h2><p class="sectionhint">対象期間の実績を、同じ距離帯の全出走馬平均と比較します。対象馬10頭以上の組み合わせを表示。帯広ばんえいは予想対象外です。これは期間内実績の比較表で、事前予測には使用しません。</p><div class="tablewrap"><table><thead><tr><th>父馬</th><th>距離帯</th><th>対象馬</th><th>父馬勝率</th><th>距離帯平均</th><th>勝率差</th><th>父馬複勝率</th><th>距離帯平均</th><th>複勝率差</th></tr></thead><tbody id="sireDistCompareRows"><tr><td colspan="9">結果なし</td></tr></tbody></table></div></section>
+<section class="panel"><h2>対象期間の父馬別成績</h2><p class="sectionhint">これは対象期間中の実際の成績を父馬別にまとめた参考表です。未来の予測情報ではなく、上の事前成績テストとは区別してください。対象馬数10頭以上を表示します。</p><div class="tablewrap"><table><thead><tr><th>父馬</th><th>対象馬</th><th>着順判明</th><th>勝率</th><th>複勝率</th></tr></thead><tbody id="sireNamesRows"><tr><td colspan="5">結果なし</td></tr></tbody></table></div></section>
+<section class="panel"><h2>対象期間の母父馬別成績</h2><p class="sectionhint">母父馬別の参考集計。対象馬数10頭以上を表示します。</p><div class="tablewrap"><table><thead><tr><th>母父馬</th><th>対象馬</th><th>着順判明</th><th>勝率</th><th>複勝率</th></tr></thead><tbody id="damsireNamesRows"><tr><td colspan="5">結果なし</td></tr></table></div></section>
+<section class="panel"><h2>検証ルール・注意点</h2><div class="note">・対象レースの予測情報を作る時点では、対象日より前のデータだけを使用します。同日開催の結果も使用しません。<br>・血統別の事前成績は、対象馬自身の過去出走分を除外して、同じ父馬／母父馬の他の産駒を集計します。<br>・勝率の少数サンプルによるブレを抑えるため、事前勝率は全体の過去勝率を基準に12件分の平滑化を行います（*）。<br>・過去の成績判明数が少ない区分は、血統適性を判断する材料として弱いので慎重に見てください。<br>・距離帯は平地競走で1200m以下、1201〜1400m、1401〜1600m、1601〜1800m、1801〜2200m、2201m以上。帯広ばんえいは予想対象外です。<br>・帯広ばんえい（帯広ば）は予想対象から除外し、検証対象にも含めません。過去データ自体は削除しません。<br>・このページは既存DBを読み取るだけです。追加・変更・削除・移行は行いません。<br>・この分析は血統の有効性を検証する第一段階であり、回収率や利益を保証するものではありません。</div></section>
+
+<section class="panel"><h2>競馬場別最適補正・期間分割テスト（v1.7）</h2>
+<p class="sectionhint">同じレース・同じ出走馬を使い、競馬場補正なし〜200%を比較します。前半だけで競馬場ごとの補正率を選び、その率を固定して後半で検証します。後半の成績を見て補正率を選ぶことはありません。</p>
+<div class="note">比較モデル：従来スコアと競馬場補正 25%〜200%。前半の競馬場別勝率で最良の補正率を選択（同率時は複勝率、上位3頭内的中率で比較）。前半100レース未満の競馬場は全競馬場共通の前半最良率を使用します。選択後は後半で固定して評価します。帯広ばんえい除外・DB読み取り専用。</div>
+<label class="small">期間全体から抽出するレース数</label><select id="tuneLimit" disabled><option value="1000">1,000レース</option><option value="3000">3,000レース</option><option value="5000" selected>5,000レース</option><option value="10000">10,000レース</option><option value="0">全レース</option></select>
+<label class="small">古い期間（調整用）の割合</label><select id="trainRatio" disabled><option value="60">前半60%／後半40%</option><option value="70" selected>前半70%／後半30%</option><option value="80">前半80%／後半20%</option></select>
+<button id="tuneBtn" disabled style="background:#83c7ff;color:#071522">競馬場別最適補正の比較を開始（v1.7）</button><div id="tuneStatus" class="status" style="margin-top:10px">先にデータを読み込んでください。</div>
+<h3 style="font-size:14px;margin:16px 0 8px">前半：調整用期間</h3><div class="tablewrap"><table><thead><tr><th>モデル</th><th>対象R</th><th>1位勝率</th><th>1位複勝率</th><th>上位3頭複勝率</th><th>上位3頭内的中率</th></tr></thead><tbody id="trainRows"><tr><td colspan="6">まだ比較していません。</td></tr></tbody></table></div>
+<h3 style="font-size:14px;margin:16px 0 8px">後半：新しい期間での確認用</h3><div class="tablewrap"><table><thead><tr><th>モデル</th><th>対象R</th><th>1位勝率</th><th>1位複勝率</th><th>上位3頭複勝率</th><th>上位3頭内的中率</th></tr></thead><tbody id="testRows"><tr><td colspan="6">まだ比較していません。</td></tr></tbody></table></div>
+<h3 style="font-size:14px;margin:16px 0 8px">後半：競馬場別の1位勝率</h3><p class="sectionhint">確認用の後半期間だけを競馬場別に集計します。レース数が少ない競馬場は参考値として扱ってください。</p><div class="tablewrap"><table><thead><tr><th>競馬場</th><th>対象R</th><th>従来</th><th>25%</th><th>50%</th><th>75%</th><th>100%</th><th>125%</th><th>150%</th><th>175%</th><th>200%</th></tr></thead><tbody id="trackTestRows"><tr><td colspan="11">まだ比較していません。</td></tr></tbody></table></div>
+<h3 style="font-size:14px;margin:16px 0 8px">前半だけで選んだ競馬場別補正率 → 後半の固定検証</h3><p class="sectionhint">各競馬場の補正率は前半データだけで選択し、後半では変更しません。前半100レース未満は全体最良率を使用します。</p><div class="tablewrap"><table><thead><tr><th>競馬場</th><th>前半R</th><th>選択補正</th><th>前半選択モデル勝率</th><th>後半R</th><th>後半1位勝率</th><th>後半1位複勝率</th><th>上位3頭内的中率</th></tr></thead><tbody id="trackAdaptiveRows"><tr><td colspan="8">まだ比較していません。</td></tr></tbody></table></div>
+<p class="small">※勝率・複勝率は着順判明した予想1位を分母にします。上位3頭複勝率は選出上位3頭の着順判明馬、上位3頭内的中率は3頭すべて着順判明したレースを分母にします。期間分割は日付順で行い、未来情報の混入を防ぎます。DBへの書き込みはありません。</p></section>
+<section class="panel"><h2>判定の見方</h2><div class="note">① 前半で良いモデルを見つけます。② そのモデルが後半でも従来スコアを上回るか確認します。③ 前半だけ良く、後半で悪化する場合は過去データへの過剰適合の疑いがあります。④ 改善幅が小さい場合は、複雑な補正を増やさず従来スコアを維持する判断もあります。これは予測精度の検証であり、回収率・利益を保証するものではありません。</div></section>
+
+<section class="panel"><h2>補正率の安定性・時系列ローリング検証（v1.8）</h2>
+<p class="sectionhint">対象期間を日付順に5ブロックへ分け、前の期間だけで補正率を選び、直後の期間で検証します。これを40→60%、60→80%、80→100%の3回繰り返します。各回で補正率を選び直し、競馬場別の選択が期間をまたいで安定するかを確認します。</p>
+<div class="note">各foldの調整期間は検証開始日より前だけです。競馬場別の調整は過去100レース以上ある場合だけ行い、足りない競馬場は全体最良率を使います。比較対象は従来スコア・全体共通最良補正・競馬場別補正です。帯広除外、同日結果を履歴に追加するのは当日の全レース採点後、DB読み取り専用。</div>
+<button id="stabilityBtn" disabled style="background:#9bd7b5;color:#071522">安定性検証を開始（v1.8）</button>
+<div id="stabilityStatus" class="status" style="margin-top:10px">先にデータを読み込んでください。</div>
+<h3 style="font-size:14px;margin:16px 0 8px">期間ごとの検証結果</h3><div class="tablewrap"><table><thead><tr><th>検証期間</th><th>調整R</th><th>検証R</th><th>従来勝率</th><th>全体共通モデル</th><th>共通勝率</th><th>競馬場別勝率</th><th>競馬場別複勝率</th><th>上位3頭内的中率</th></tr></thead><tbody id="stabilityFoldRows"><tr><td colspan="9">まだ検証していません。</td></tr></tbody></table></div>
+<h3 style="font-size:14px;margin:16px 0 8px">競馬場ごとの補正率選択の安定性</h3><p class="sectionhint">3回の調整期間で各競馬場が選んだ補正率を並べます。100レース未満で全体共通率を使った場合は「共通」と表示します。</p><div class="tablewrap"><table><thead><tr><th>競馬場</th><th>第1回</th><th>第2回</th><th>第3回</th><th>選択の傾向</th></tr></thead><tbody id="stabilityTrackRows"><tr><td colspan="5">まだ検証していません。</td></tr></tbody></table></div>
+<p class="small">※3回の検証期間は時系列で重複しませんが、調整期間は過去に向かって拡大します。各検証期間はその時点で未使用の後続期間です。サンプル数が少ない競馬場の率は参考値です。成績の改善は将来の的中・回収を保証しません。</p></section>
+
+<footer class="small">DB: umaNaviDB_v25 / IndexedDB readonly。予想エンジンの計算式は変更しません。v1.8では複数の時系列期間で補正率の安定性を検証。帯広ばんえいは除外。</footer></main>
+<script>
+'use strict';
+const DB='umaNaviDB_v25',VERSION=1,$=id=>document.getElementById(id);
+let horses=[],raceSizes=new Map(),dates=[],ready=false,busy=false;
+function openDB(){return new Promise((ok,no)=>{const q=indexedDB.open(DB,VERSION);q.onsuccess=()=>{const d=q.result;d.onversionchange=()=>d.close();ok(d)};q.onerror=()=>no(q.error||Error('DBを開けません'));q.onblocked=()=>no(Error('別タブでDBが使用中です'))})}
+function csv(s){const a=[];let v='',q=false;for(let i=0;i<s.length;i++){const c=s[i];if(q){if(c==='"'&&s[i+1]==='"'){v+='"';i++}else if(c==='"')q=false;else v+=c}else if(c==='"')q=true;else if(c===','){a.push(v);v=''}else v+=c}a.push(v);return a}
+function decode(o){if(!o||typeof o!=='object')return null;const k=Object.keys(o).find(k=>k!=='_key'&&k.includes(','));if(!k)return null;const h=csv(k),v=csv(String(o[k]??''));if(h.length<8||v.length<h.length/2)return null;const x={};h.forEach((n,i)=>x[String(n).trim()]=v[i]??'');return x}
+const clean=v=>String(v??'').trim(),norm=v=>clean(v).normalize('NFKC').replace(/\s/g,'');
+function num(v){const m=norm(v).replace(/,/g,'').match(/-?\d+(?:\.\d+)?/);return m?Number(m[0]):null}
+function finish(v){const s=norm(v);if(!s||/中止|取消|除外|失格|不成立|降着/.test(s))return null;const n=num(s);return n!==null&&n>0?n:null}
+function fmt(d){const s=String(d);return s.slice(0,4)+'/'+s.slice(4,6)+'/'+s.slice(6,8)}
+function pct(a,b){return b?(100*a/b).toFixed(1)+'%':'—'}
+function cell(v){const td=document.createElement('td');td.textContent=v;return td}
+function setStatus(s,c=''){ $('status').textContent=s;$('status').className='status '+c}
+function horseKey(h){return [h.name,h.birth,h.sex].join('|')}
+function distBand(h){if(h.v==='帯広ば')return 'ばんえい';const d=h.dist;if(!d)return '距離不明';if(d<=1200)return '1200m以下';if(d<=1400)return '1201〜1400m';if(d<=1600)return '1401〜1600m';if(d<=1800)return '1601〜1800m';if(d<=2200)return '1801〜2200m';return '2201m以上'}
+function makeKeys(h){const a=[];if(h.sire)a.push(['父×競馬場','SV|'+h.sire+'|'+h.v]);if(h.damsire)a.push(['母父×競馬場','MV|'+h.damsire+'|'+h.v]);if(h.sire)a.push(['父×距離','SD|'+h.sire+'|'+distBand(h)]);return a}
+function blank(){return {starts:0,known:0,wins:0,places:0}}
+function addStat(map,k,f){let b=map.get(k);if(!b){b=blank();map.set(k,b)}b.starts++;if(f!==null){b.known++;if(f===1)b.wins++;if(f<=3)b.places++}}
+function subStat(a,b){if(!a)return blank();return {starts:Math.max(0,a.starts-(b?.starts||0)),known:Math.max(0,a.known-(b?.known||0)),wins:Math.max(0,a.wins-(b?.wins||0)),places:Math.max(0,a.places-(b?.places||0))}}
+function bucket(n){return n===0?'0件':n<=4?'1〜4件':n<=19?'5〜19件':'20件以上'}
+async function load(){if(busy)return;busy=true;$('loadBtn').disabled=true;try{setStatus('既存DBを読み込み中…（読み取り専用）');const db=await openDB();try{const tx=db.transaction(['horses','races'],'readonly'),req=tx.objectStore('horses').openCursor(),rr=tx.objectStore('races').openCursor(),raceDistances=new Map();horses=[];raceSizes.clear();await new Promise((ok,no)=>{let hDone=false,rDone=false;const done=()=>{if(hDone&&rDone)ok()};rr.onsuccess=()=>{const c=rr.result;if(!c){rDone=true;done();return}const x=decode(c.value);if(x){const d=num(x['競走年月日']),v=norm(x['競馬場']),r=norm(x['レース番号']),ds=num(x['距離']);if(d&&v&&r&&ds)raceDistances.set([v,d,r].join('|'),ds)}c.continue()};rr.onerror=()=>no(rr.error||Error('レース情報読込エラー'));req.onsuccess=()=>{const c=req.result;if(!c){hDone=true;done();return}const x=decode(c.value);if(x){const d=num(x['競走年月日']),name=norm(x['馬名']),v=norm(x['競馬場']),r=norm(x['レース番号']);if(d&&/^\d{8}$/.test(String(d))&&name&&v){const z={d,v,r,name,birth:norm(x['生年月日']),sex:norm(x['性']),sire:norm(x['父馬名']),dam:norm(x['母馬名']),damsire:norm(x['母父馬名']),dist:num(x['距離'])||raceDistances.get([v,d,r].join('|'))||null,f:finish(x['着順'])};z.id=[z.v,z.d,z.r].join('|');z.hk=horseKey(z);horses.push(z);raceSizes.set(z.id,(raceSizes.get(z.id)||0)+1)}}c.continue()};req.onerror=()=>no(req.error||Error('馬データ読込エラー'))});for(const h of horses)if(!h.dist)h.dist=raceDistances.get(h.id)||null}finally{db.close()}
+ for(const h of horses)h._size=raceSizes.get(h.id)||0;dates=[...new Set(horses.map(x=>x.d))].sort((a,b)=>a-b);const sireSet=new Set(),damSet=new Set();horses.forEach(h=>{if(h.sire)sireSet.add(h.sire);if(h.damsire)damSet.add(h.damsire)});$('horsesN').textContent=horses.length.toLocaleString();$('racesN').textContent=raceSizes.size.toLocaleString();$('sireN').textContent=sireSet.size.toLocaleString();$('damsireN').textContent=damSet.size.toLocaleString();function fill(sel,arr,desc){sel.innerHTML='';arr.forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=desc?desc(v):v;sel.appendChild(o)})}fill($('from'),dates,fmt);fill($('to'),dates,fmt);$('from').value=String(dates[0]);$('to').value=String(dates[dates.length-1]);$('track').innerHTML='<option value="*">全競馬場</option>';[...new Set(horses.map(x=>x.v).filter(t=>t!=='帯広ば'))].sort().forEach(t=>{const o=document.createElement('option');o.value=t;o.textContent=t;$('track').appendChild(o)});['from','to','track','limit'].forEach(id=>$(id).disabled=false);$('stabilityBtn').disabled=false;$('runBtn').disabled=false;$('tuneBtn').disabled=false;$('tuneLimit').disabled=false;$('trainRatio').disabled=false;ready=true;setStatus(`読み込み完了。\nレース ${raceSizes.size.toLocaleString()}件／馬 ${horses.length.toLocaleString()}件\n対象期間 ${fmt(dates[0])} ～ ${fmt(dates[dates.length-1])}\n父馬 ${sireSet.size.toLocaleString()}種類／母父馬 ${damSet.size.toLocaleString()}種類\n既存データは変更していません。`,'good');$('runStatus').textContent='条件を選んで「血統分析を開始」を押してください。'}catch(e){setStatus('読み込みエラー：'+e.message,'bad')}finally{busy=false;$('loadBtn').disabled=false}}
+function makeGroup(){return {n:0,k:0,w:0,p:0,priorKnown:0,priorWinRate:0}}
+function bumpGroup(map,label,prior,f){let b=map.get(label);if(!b){b=makeGroup();map.set(label,b)}b.n++;b.priorKnown+=prior.known;b.priorWinRate+=prior.rate;if(f!==null){b.k++;if(f===1)b.w++;if(f<=3)b.p++}}
+function priorInfo(global,own,baseWin){const s=subStat(global,own);const rate=(s.wins+12*baseWin)/(s.known+12);return {starts:s.starts,known:s.known,wins:s.wins,places:s.places,rate}}
+function tableStats(map){return [...map.entries()].map(([k,v])=>({k,...v})).sort((a,b)=>b.n-a.n)}
+async function run(){if(!ready||busy)return;const from=Number($('from').value),to=Number($('to').value),track=$('track').value,limit=Number($('limit').value);if(from>to){$('runStatus').textContent='開始日は終了日以前にしてください。';return}busy=true;$('runBtn').disabled=true;$('runStatus').textContent='対象レースを整理中…';const started=Date.now();try{
+ const raceMap=new Map(),dayMap=new Map();for(const h of horses){if(h.v==='帯広ば')continue;if(!dayMap.has(h.d))dayMap.set(h.d,[]);dayMap.get(h.d).push(h);if(h.v!=='帯広ば'&&h.d>=from&&h.d<=to&&(track==='*'||h.v===track)){if(!raceMap.has(h.id))raceMap.set(h.id,[]);raceMap.get(h.id).push(h)}}
+ let races=[...raceMap.entries()].sort((a,b)=>a[1][0].d-b[1][0].d||a[1][0].v.localeCompare(b[1][0].v,'ja')||Number(a[1][0].r)-Number(b[1][0].r));if(limit>0&&races.length>limit){const stride=races.length/limit;races=Array.from({length:limit},(_,i)=>races[Math.floor(i*stride)])}
+ const targets=new Map();races.forEach(([id,entries])=>{const d=entries[0].d;if(!targets.has(d))targets.set(d,[]);targets.get(d).push([id,entries])});
+ const global=new Map(),byHorse=new Map();let globalKnown=0,globalWins=0,globalPlaces=0;const buckets={SV:new Map(),MV:new Map(),SD:new Map()},names={sire:new Map(),damsire:new Map()};const venueBase=new Map(),distBase=new Map(),sireVenueCmp=new Map(),sireDistCmp=new Map();let targetHorses=0,knownTarget=0,sireMissing=0,damsireMissing=0,damMissing=0;let processed=0;
+ const dayList=[...dayMap.keys()].filter(d=>d<=to).sort((a,b)=>a-b);
+ for(let di=0;di<dayList.length;di++){const d=dayList[di],dayEntries=dayMap.get(d),targetRaces=targets.get(d)||[];const baseWin=globalKnown?globalWins/globalKnown:0.10;
+  for(const [id,entries] of targetRaces){for(const h of entries){targetHorses++;if(h.f!==null)knownTarget++;if(!h.sire)sireMissing++;if(!h.damsire)damsireMissing++;if(!h.d)damMissing++;
+   const vb=venueBase.get(h.v)||blank();vb.starts++;if(h.f!==null){vb.known++;if(h.f===1)vb.wins++;if(h.f<=3)vb.places++}venueBase.set(h.v,vb);
+   const dband=distBand(h),dbs=distBase.get(dband)||blank();dbs.starts++;if(h.f!==null){dbs.known++;if(h.f===1)dbs.wins++;if(h.f<=3)dbs.places++}distBase.set(dband,dbs);
+   if(h.sire){const kv=h.sire+'|'+h.v,ks=h.sire+'|'+dband;for(const [mp,key] of [[sireVenueCmp,kv],[sireDistCmp,ks]]){const z=mp.get(key)||{sire:h.sire,group:mp===sireVenueCmp?h.v:dband,...blank()};z.starts++;if(h.f!==null){z.known++;if(h.f===1)z.wins++;if(h.f<=3)z.places++}mp.set(key,z)}}
+   const own=byHorse.get(h.hk)||new Map();const featureList=[['SV',h.sire&&h.v?'SV|'+h.sire+'|'+h.v:null],['MV',h.damsire&&h.v?'MV|'+h.damsire+'|'+h.v:null],['SD',h.sire?'SD|'+h.sire+'|'+distBand(h):null]];
+   for(const [type,key] of featureList){if(!key)continue;const g=global.get(key),o=own.get(key);const pr=priorInfo(g,o,baseWin);const map=buckets[type];bumpGroup(map,bucket(pr.known),pr,h.f);}
+   if(h.sire){let b=names.sire.get(h.sire);if(!b){b=makeGroup();names.sire.set(h.sire,b)}b.n++;if(h.f!==null){b.k++;if(h.f===1)b.w++;if(h.f<=3)b.p++}}
+   if(h.damsire){let b=names.damsire.get(h.damsire);if(!b){b=makeGroup();names.damsire.set(h.damsire,b)}b.n++;if(h.f!==null){b.k++;if(h.f===1)b.w++;if(h.f<=3)b.p++}}
+  }}
+  // Update historical pedigree and global statistics only after all target races on this date have been evaluated.
+  for(const h of dayEntries){const keys=makeKeys(h);for(const [type,key] of keys){addStat(global,key,h.f);let own=byHorse.get(h.hk);if(!own){own=new Map();byHorse.set(h.hk,own)}addStat(own,key,h.f)}if(h.f!==null){globalKnown++;if(h.f===1)globalWins++;if(h.f<=3)globalPlaces++}}
+  processed+=targetRaces.length;if(di%15===0){$('runStatus').textContent=`血統分析中… ${fmt(d)}\n対象 ${processed.toLocaleString()} / ${races.length.toLocaleString()}レース\n過去データを日付順に反映中`;await new Promise(r=>setTimeout(r,0))}
+ }
+ render({from,to,track,nR:races.length,targetHorses,knownTarget,sireMissing,damsireMissing,buckets,names,venueBase,distBase,sireVenueCmp,sireDistCmp,elapsed:Date.now()-started});$('runStatus').textContent=`分析完了：${races.length.toLocaleString()}レース／対象馬 ${targetHorses.toLocaleString()}頭\n処理時間 ${((Date.now()-started)/1000).toFixed(1)}秒\n対象日より前のデータだけで血統実績を集計しました。`;$('runStatus').className='status good';
+ }catch(e){$('runStatus').textContent='分析エラー：'+e.message;$('runStatus').className='status bad'}finally{busy=false;$('runBtn').disabled=false}}
+function render(o){$('coverage').textContent=`対象：${fmt(o.from)} ～ ${fmt(o.to)}／${o.track==='*'?'全競馬場':o.track}\n検証レース：${o.nR.toLocaleString()}／対象馬：${o.targetHorses.toLocaleString()}頭／着順判明：${o.knownTarget.toLocaleString()}頭\n父馬不明：${o.sireMissing.toLocaleString()}頭／母父馬不明：${o.damsireMissing.toLocaleString()}頭`;
+ const labels=['0件','1〜4件','5〜19件','20件以上'];function fillBucket(id,map){const body=$(id);body.innerHTML='';labels.forEach(label=>{const b=map.get(label)||makeGroup();const tr=document.createElement('tr');[label,b.n.toLocaleString(),b.n?(b.priorKnown/b.n).toFixed(1):'—',b.n?(100*b.priorWinRate/b.n).toFixed(1)+'%':'—',pct(b.w,b.k),pct(b.p,b.k)].forEach(v=>tr.appendChild(cell(v)));body.appendChild(tr)})}fillBucket('sireVenueRows',o.buckets.SV);fillBucket('damsireVenueRows',o.buckets.MV);fillBucket('sireDistRows',o.buckets.SD);
+ function fillCompare(id,map,baseMap){const body=$(id);body.innerHTML='';const arr=[...map.values()].filter(x=>x.starts>=10).map(x=>{const b=baseMap.get(x.group)||blank();const wr=x.known?100*x.wins/x.known:null,br=b.known?100*b.wins/b.known:null,pr=x.known?100*x.places/x.known:null,bpr=b.known?100*b.places/b.known:null;return {...x,wr,br,pr,bpr,lift:wr===null||br===null?null:wr-br,plift:pr===null||bpr===null?null:pr-bpr}}).sort((a,b)=>(b.lift??-999)-(a.lift??-999)||b.starts-a.starts).slice(0,60);if(!arr.length){const tr=document.createElement('tr'),td=cell('対象馬10頭以上の比較データなし');td.colSpan=9;tr.appendChild(td);body.appendChild(tr);return}arr.forEach(x=>{const tr=document.createElement('tr');[x.sire,x.group,x.starts.toLocaleString(),x.wr===null?'—':x.wr.toFixed(1)+'%',x.br===null?'—':x.br.toFixed(1)+'%',x.lift===null?'—':(x.lift>=0?'+':'')+x.lift.toFixed(1)+'pt',x.pr===null?'—':x.pr.toFixed(1)+'%',x.bpr===null?'—':x.bpr.toFixed(1)+'%',x.plift===null?'—':(x.plift>=0?'+':'')+x.plift.toFixed(1)+'pt'].forEach(v=>tr.appendChild(cell(v)));body.appendChild(tr)})}
+ fillCompare('sireVenueCompareRows',o.sireVenueCmp,o.venueBase);fillCompare('sireDistCompareRows',o.sireDistCmp,o.distBase);
+ function fillNames(id,map){const body=$(id);body.innerHTML='';const arr=[...map.entries()].filter(([k,b])=>b.n>=10).sort((a,b)=>b.n-a.n).slice(0,40);if(!arr.length){const tr=document.createElement('tr');const td=cell('対象馬10頭以上の血統データなし');td.colSpan=5;tr.appendChild(td);body.appendChild(tr);return}arr.forEach(([name,b])=>{const tr=document.createElement('tr');[name,b.n.toLocaleString(),b.k.toLocaleString(),pct(b.w,b.k),pct(b.p,b.k)].forEach(v=>tr.appendChild(cell(v)));body.appendChild(tr)})}fillNames('sireNamesRows',o.names.sire);fillNames('damsireNamesRows',o.names.damsire)}
+
+// v1.5 血統補正強度の比較。履歴は当日分を採点した後に追加する。
+function cmpPercentile(x){const f=x.f,sz=x._size;if(f===null||!sz||f>sz)return null;return (sz-f)/Math.max(1,sz-1)}
+function cmpWeighted(a){let s=0,w=0;a.forEach((v,i)=>{const z=Math.pow(.78,i);s+=v*z;w+=z});return w?s/w:null}
+function cmpBaseScore(cur,hist){const d=cur.d,past=hist.filter(h=>h.d<d&&h.f!==null).sort((a,b)=>b.d-a.d);const recent=past.slice(0,5),vals=recent.map(cmpPercentile).filter(v=>v!==null),form=cmpWeighted(vals),tv=past.filter(h=>h.v===cur.v).slice(0,8).map(cmpPercentile).filter(v=>v!==null),dv=past.filter(h=>h.dist&&cur.dist&&Math.abs(h.dist-cur.dist)<=200).slice(0,8).map(cmpPercentile).filter(v=>v!==null),ts=cmpWeighted(tv),dsc=cmpWeighted(dv),cnt=past.length;let raw=50;if(form!==null)raw+=form*34;if(ts!==null)raw+=ts*9;if(dsc!==null)raw+=dsc*7;raw=50+(raw-50)*(.45+.55*Math.min(cnt,5)/5);return Math.round(raw*10)/10}
+function cmpDistBand(h){const d=h.dist;if(!d)return '距離不明';if(d<=1200)return '1200m以下';if(d<=1400)return '1201〜1400m';if(d<=1600)return '1401〜1600m';if(d<=1800)return '1601〜1800m';if(d<=2200)return '1801〜2200m';return '2201m以上'}
+function cmpBlank(){return {starts:0,known:0,wins:0}}
+function cmpAdd(map,key,h){let s=map.get(key);if(!s){s=cmpBlank();map.set(key,s)}s.starts++;if(h.f!==null){s.known++;if(h.f===1)s.wins++}}
+function cmpSubtract(a,b){return {starts:Math.max(0,(a?.starts||0)-(b?.starts||0)),known:Math.max(0,(a?.known||0)-(b?.known||0)),wins:Math.max(0,(a?.wins||0)-(b?.wins||0))}}
+function cmpLift(global,own,base){const s=cmpSubtract(global,own);return (s.wins+12*base)/(s.known+12)-base}
+function cmpClamp(v,lo,hi){return Math.max(lo,Math.min(hi,v))}
+const VENUE_LEVELS=[0,.25,.5,.75,1,1.25,1.5,1.75,2];const TUNE_MODELS=[{name:'従来スコア',kind:'base',factor:0},...VENUE_LEVELS.slice(1).map(f=>({name:`競馬場補正 ${Math.round(f*100)}%`,kind:'venue',factor:f}))];
+function tuneInit(){return {races:0,firstKnown:0,firstWins:0,firstPlaces:0,topKnown:0,topPlaces:0,top3Complete:0,top3Hits:0}}
+function tuneEval(entries,scoreMap,st){const ranked=entries.slice().sort((a,b)=>scoreMap.get(b)-scoreMap.get(a));const first=ranked[0];st.races++;if(first&&first.f!==null){st.firstKnown++;if(first.f===1)st.firstWins++;if(first.f<=3)st.firstPlaces++}const top=ranked.slice(0,3),known=top.filter(h=>h.f!==null);for(const h of known){st.topKnown++;if(h.f<=3)st.topPlaces++}if(top.length===3&&known.length===3){st.top3Complete++;if(known.some(h=>h.f<=3))st.top3Hits++}}
+function tunePct(a,b){return b?(100*a/b).toFixed(1)+'%':'—'}
+function tuneRender(id,stats){const body=$(id);body.innerHTML='';TUNE_MODELS.forEach((m,i)=>{const x=stats[i],tr=document.createElement('tr');const vals=[m.name,x.races.toLocaleString(),`${tunePct(x.firstWins,x.firstKnown)}（${x.firstKnown.toLocaleString()}頭）`,tunePct(x.firstPlaces,x.firstKnown),tunePct(x.topPlaces,x.topKnown),`${tunePct(x.top3Hits,x.top3Complete)}（${x.top3Complete.toLocaleString()}R）`];vals.forEach(v=>tr.appendChild(cell(v)));body.appendChild(tr)})}
+function renderTrackTest(map){const body=$('trackTestRows');body.innerHTML='';const rows=[...map.entries()].sort((a,b)=>a[0].localeCompare(b[0],'ja'));if(!rows.length){const tr=document.createElement('tr'),td=cell('競馬場別データなし');td.colSpan=11;tr.appendChild(td);body.appendChild(tr);return}for(const [track,arr] of rows){const tr=document.createElement('tr');const vals=[track,arr[0].races.toLocaleString(),...arr.map(x=>tunePct(x.firstWins,x.firstKnown))];vals.forEach(v=>tr.appendChild(cell(v)));body.appendChild(tr)}}
+function bestTuneIndex(stats){let best=0;for(let i=1;i<stats.length;i++){const a=stats[i],b=stats[best],aw=a.firstKnown?a.firstWins/a.firstKnown:-1,bw=b.firstKnown?b.firstWins/b.firstKnown:-1,ap=a.firstKnown?a.firstPlaces/a.firstKnown:-1,bp=b.firstKnown?b.firstPlaces/b.firstKnown:-1,ah=a.top3Complete?a.top3Hits/a.top3Complete:-1,bh=b.top3Complete?b.top3Hits/b.top3Complete:-1;if(aw>bw+1e-12||(Math.abs(aw-bw)<=1e-12&&(ap>bp+1e-12||(Math.abs(ap-bp)<=1e-12&&ah>bh))))best=i}return best}
+function renderAdaptive(trainMap,testMap,selectionMap,globalIndex,overall){const body=$('trackAdaptiveRows');body.innerHTML='';const add=(vals)=>{const tr=document.createElement('tr');vals.forEach(v=>tr.appendChild(cell(v)));body.appendChild(tr)};add(['全競馬場合計','—','競馬場別','—',overall.races.toLocaleString(),tunePct(overall.firstWins,overall.firstKnown),tunePct(overall.firstPlaces,overall.firstKnown),tunePct(overall.top3Hits,overall.top3Complete)]);const names=[...testMap.keys()].sort((a,b)=>a.localeCompare(b,'ja'));for(const name of names){const trn=trainMap.get(name)||TUNE_MODELS.map(tuneInit),tst=testMap.get(name),idx=selectionMap.get(name)??globalIndex;add([name,trn[0].races.toLocaleString(),TUNE_MODELS[idx].factor===0?'0%':Math.round(TUNE_MODELS[idx].factor*100)+'%',tunePct(trn[idx].firstWins,trn[idx].firstKnown),tst.races.toLocaleString(),tunePct(tst.firstWins,tst.firstKnown),tunePct(tst.firstPlaces,tst.firstKnown),tunePct(tst.top3Hits,tst.top3Complete)])}}
+async function runTune(){if(!ready||busy)return;const from=Number($('from').value),to=Number($('to').value),track=$('track').value,limit=Number($('tuneLimit').value),ratio=Number($('trainRatio').value)/100;if(from>to){$('tuneStatus').textContent='開始日は終了日以前にしてください。';return}busy=true;$('tuneBtn').disabled=true;$('runBtn').disabled=true;$('tuneStatus').textContent='比較対象を整理中…';const started=Date.now();try{
+ const raceMap=new Map(),dayMap=new Map();for(const h of horses){if(h.v==='帯広ば')continue;if(!dayMap.has(h.d))dayMap.set(h.d,[]);dayMap.get(h.d).push(h);if(h.d>=from&&h.d<=to&&(track==='*'||h.v===track)){if(!raceMap.has(h.id))raceMap.set(h.id,[]);raceMap.get(h.id).push(h)}}
+ let races=[...raceMap.entries()].sort((a,b)=>a[1][0].d-b[1][0].d||a[1][0].v.localeCompare(b[1][0].v,'ja')||Number(a[1][0].r)-Number(b[1][0].r));if(limit>0&&races.length>limit){const stride=races.length/limit;races=Array.from({length:limit},(_,i)=>races[Math.floor(i*stride)])}if(races.length<2)throw Error('比較対象レースが不足しています。期間を広げてください。');
+ const uniqueDates=[...new Set(races.map(x=>x[1][0].d))].sort((a,b)=>a-b);if(uniqueDates.length<2)throw Error('期間分割には異なる開催日が2日以上必要です。開始日・終了日を広げてください。');const cutIndex=Math.max(0,Math.min(uniqueDates.length-2,Math.floor(uniqueDates.length*ratio)-1));const cutoff=uniqueDates[cutIndex];const targets=new Map();for(const [id,entries] of races){const d=entries[0].d;if(!targets.has(d))targets.set(d,[]);targets.get(d).push([id,entries])}
+ const histories=new Map(),sv=new Map(),sd=new Map(),own=new Map();let globalKnown=0,globalWins=0,evalHorses=0,done=0;const trainStats=TUNE_MODELS.map(tuneInit),testStats=TUNE_MODELS.map(tuneInit),trackTest=new Map(),trackTrain=new Map(),adaptiveTest=[];const dayList=[...dayMap.keys()].filter(d=>d<=to).sort((a,b)=>a-b);
+ for(let di=0;di<dayList.length;di++){const d=dayList[di],today=dayMap.get(d),todayTargets=targets.get(d)||[];for(const [id,entries] of todayTargets){const scoreMaps=TUNE_MODELS.map(()=>new Map());for(const h of entries){const hist=histories.get(h.hk)||[],base=cmpBaseScore(h,hist);let lv=0,ld=0;if(h.sire){const k1=h.sire+'|'+h.v,k2=h.sire+'|'+cmpDistBand(h),my=own.get(h.hk)||new Map();lv=cmpLift(sv.get(k1),my.get('V|'+k1),globalKnown?globalWins/globalKnown:.10);ld=cmpLift(sd.get(k2),my.get('D|'+k2),globalKnown?globalWins/globalKnown:.10)}const venue=cmpClamp(lv*20,-5,5),dist=cmpClamp(ld*20,-5,5),both=cmpClamp(((lv+ld)/2)*20,-5,5);TUNE_MODELS.forEach((m,i)=>{let correction=0;if(m.kind==='venue')correction=venue*m.factor;else if(m.kind==='dist')correction=dist*m.factor;else if(m.kind==='both')correction=both*m.factor;scoreMaps[i].set(h,base+correction)});evalHorses++}const isTrain=d<=cutoff,stats=isTrain?trainStats:testStats;for(let i=0;i<TUNE_MODELS.length;i++)tuneEval(entries,scoreMaps[i],stats[i]);const trackName=entries[0]?.v||'競馬場不明';if(isTrain){if(!trackTrain.has(trackName))trackTrain.set(trackName,TUNE_MODELS.map(tuneInit));const byTrack=trackTrain.get(trackName);for(let i=0;i<TUNE_MODELS.length;i++)tuneEval(entries,scoreMaps[i],byTrack[i]);}else{if(!trackTest.has(trackName))trackTest.set(trackName,TUNE_MODELS.map(tuneInit));const byTrack=trackTest.get(trackName);for(let i=0;i<TUNE_MODELS.length;i++)tuneEval(entries,scoreMaps[i],byTrack[i]);adaptiveTest.push({track:trackName,entries,scoreMaps});}done++}
+ // 同日全レースの採点が終わってから履歴に追加し、同日結果の先読みを防止。
+ for(const h of today){const hist=histories.get(h.hk)||[];hist.push(h);histories.set(h.hk,hist);if(h.sire){const k1=h.sire+'|'+h.v,k2=h.sire+'|'+cmpDistBand(h);cmpAdd(sv,k1,h);cmpAdd(sd,k2,h);let mine=own.get(h.hk);if(!mine){mine=new Map();own.set(h.hk,mine)}cmpAdd(mine,'V|'+k1,h);cmpAdd(mine,'D|'+k2,h)}if(h.f!==null){globalKnown++;if(h.f===1)globalWins++}}
+ if(di%10===0){$('tuneStatus').textContent=`時系列比較中… ${fmt(d)}\n対象 ${done.toLocaleString()} / ${races.length.toLocaleString()}レース\n前日までの履歴のみを使用`;await new Promise(r=>setTimeout(r,0))}}
+ tuneRender('trainRows',trainStats);tuneRender('testRows',testStats);renderTrackTest(trackTest);const globalIndex=bestTuneIndex(trainStats),selectionMap=new Map();for(const [name,arr] of trackTrain.entries())selectionMap.set(name,arr[0].races>=100?bestTuneIndex(arr):globalIndex);const adaptiveOverall=tuneInit(),adaptiveByTrack=new Map();for(const item of adaptiveTest){const idx=selectionMap.get(item.track)??globalIndex;tuneEval(item.entries,item.scoreMaps[idx],adaptiveOverall);if(!adaptiveByTrack.has(item.track))adaptiveByTrack.set(item.track,tuneInit());tuneEval(item.entries,item.scoreMaps[idx],adaptiveByTrack.get(item.track));}renderAdaptive(trackTrain,adaptiveByTrack,selectionMap,globalIndex,adaptiveOverall);const trainN=trainStats[0].races,testN=testStats[0].races;$('tuneStatus').textContent=`比較完了（帯広除外・平地のみ）：${races.length.toLocaleString()}レース／対象馬 ${evalHorses.toLocaleString()}頭\n前半：${trainN.toLocaleString()}レース／後半：${testN.toLocaleString()}レース\n期間分割日：${fmt(cutoff)}（この日までが前半）\n全体共通の前半最良補正：${TUNE_MODELS[globalIndex].name}\n競馬場別補正は前半だけで選択し、後半では固定して評価しました。\n処理時間 ${((Date.now()-started)/1000).toFixed(1)}秒\n全モデル同一レース・同一出走馬で比較。対象日の前日までの履歴のみ。DBへの変更はありません。`;$('tuneStatus').className='status good';
+ }catch(e){$('tuneStatus').textContent='比較エラー：'+(e&&e.message?e.message:String(e));$('tuneStatus').className='status bad'}finally{busy=false;$('tuneBtn').disabled=false;$('runBtn').disabled=false}}
+
+async function runStability(){
+ if(!ready||busy)return;
+ const from=Number($('from').value),to=Number($('to').value),track=$('track').value,limit=Number($('tuneLimit').value);
+ if(from>to){$('stabilityStatus').textContent='開始日は終了日以前にしてください。';return}
+ busy=true;$('stabilityBtn').disabled=true;$('runBtn').disabled=true;$('tuneBtn').disabled=true;
+ $('stabilityStatus').textContent='時系列データを準備中…';const started=Date.now();
+ try{
+  const raceMap=new Map(),dayMap=new Map();
+  for(const h of horses){
+   if(h.v==='帯広ば')continue;
+   if(!dayMap.has(h.d))dayMap.set(h.d,[]);
+   dayMap.get(h.d).push(h);
+   if(h.d>=from&&h.d<=to&&(track==='*'||h.v===track)){
+    if(!raceMap.has(h.id))raceMap.set(h.id,[]);
+    raceMap.get(h.id).push(h);
+   }
+  }
+  let races=[...raceMap.entries()].sort((a,b)=>a[1][0].d-b[1][0].d||a[1][0].v.localeCompare(b[1][0].v,'ja')||Number(a[1][0].r)-Number(b[1][0].r));
+  if(limit>0&&races.length>limit){const stride=races.length/limit;races=Array.from({length:limit},(_,i)=>races[Math.floor(i*stride)])}
+  if(races.length<100)throw Error('対象レースが100件未満です。期間またはレース数を増やしてください。');
+  const targets=new Map();for(const [id,entries] of races){const d=entries[0].d;if(!targets.has(d))targets.set(d,[]);targets.get(d).push([id,entries])}
+  const histories=new Map(),sv=new Map(),sd=new Map(),own=new Map(),evals=[];
+  let globalKnown=0,globalWins=0,done=0,evalHorses=0;
+  const dayList=[...dayMap.keys()].filter(d=>d<=to).sort((a,b)=>a-b);
+  for(let di=0;di<dayList.length;di++){
+   const d=dayList[di],today=dayMap.get(d),todayTargets=targets.get(d)||[];
+   for(const [id,entries] of todayTargets){
+    const scoreMaps=TUNE_MODELS.map(()=>new Map());
+    for(const h of entries){
+     const hist=histories.get(h.hk)||[],base=cmpBaseScore(h,hist);let lv=0,ld=0;
+     if(h.sire){const k1=h.sire+'|'+h.v,k2=h.sire+'|'+cmpDistBand(h),my=own.get(h.hk)||new Map();lv=cmpLift(sv.get(k1),my.get('V|'+k1),globalKnown?globalWins/globalKnown:.10);ld=cmpLift(sd.get(k2),my.get('D|'+k2),globalKnown?globalWins/globalKnown:.10)}
+     const venue=cmpClamp(lv*20,-5,5);
+     TUNE_MODELS.forEach((m,i)=>scoreMaps[i].set(h,base+(m.kind==='venue'?venue*m.factor:0)));
+     evalHorses++;
+    }
+    evals.push({d,track:entries[0]?.v||'競馬場不明',entries,scoreMaps});done++;
+   }
+   // 同日全レースの採点後に当日データを履歴へ追加する。
+   for(const h of today){
+    const hist=histories.get(h.hk)||[];hist.push(h);histories.set(h.hk,hist);
+    if(h.sire){
+     const k1=h.sire+'|'+h.v,k2=h.sire+'|'+cmpDistBand(h);cmpAdd(sv,k1,h);cmpAdd(sd,k2,h);
+     let mine=own.get(h.hk);if(!mine){mine=new Map();own.set(h.hk,mine)}
+     cmpAdd(mine,'V|'+k1,h);cmpAdd(mine,'D|'+k2,h);
+    }
+    if(h.f!==null){globalKnown++;if(h.f===1)globalWins++}
+   }
+   if(di%15===0){$('stabilityStatus').textContent=`時系列スコア計算中… ${fmt(d)}\n対象 ${done.toLocaleString()} / ${races.length.toLocaleString()}レース\n前日までの履歴のみを使用`;await new Promise(r=>setTimeout(r,0))}
+  }
+  const uniqueDates=[...new Set(evals.map(x=>x.d))].sort((a,b)=>a-b);
+  if(uniqueDates.length<10)throw Error('開催日が少なく、複数期間に分けられません。');
+  const n=uniqueDates.length,folds=[];
+  // Expanding-window validation: train 40%, test 40-60%; then 60-80%; then 80-100%.
+  for(let f=0;f<3;f++){
+   const trainEnd=Math.floor(n*(.4+.2*f));
+   const testEnd=Math.floor(n*(.6+.2*f));
+   const trainDates=new Set(uniqueDates.slice(0,trainEnd));
+   const testDates=new Set(uniqueDates.slice(trainEnd,testEnd));
+   const trn=evals.filter(x=>trainDates.has(x.d)),tst=evals.filter(x=>testDates.has(x.d));
+   if(!trn.length||!tst.length)continue;
+   const globalStats=TUNE_MODELS.map(tuneInit),trackStats=new Map();
+   for(const e of trn){
+    for(let i=0;i<TUNE_MODELS.length;i++)tuneEval(e.entries,e.scoreMaps[i],globalStats[i]);
+    if(!trackStats.has(e.track))trackStats.set(e.track,TUNE_MODELS.map(tuneInit));
+    const arr=trackStats.get(e.track);for(let i=0;i<TUNE_MODELS.length;i++)tuneEval(e.entries,e.scoreMaps[i],arr[i]);
+   }
+   const globalIdx=bestTuneIndex(globalStats),trackChoice=new Map(),customTracks=new Set();
+   for(const [name,arr] of trackStats){if(arr[0].races>=100){trackChoice.set(name,bestTuneIndex(arr));customTracks.add(name)}else trackChoice.set(name,globalIdx)}
+   const base=tuneInit(),common=tuneInit(),adaptive=tuneInit();
+   for(const e of tst){
+    tuneEval(e.entries,e.scoreMaps[0],base);
+    tuneEval(e.entries,e.scoreMaps[globalIdx],common);
+    tuneEval(e.entries,e.scoreMaps[trackChoice.get(e.track)??globalIdx],adaptive);
+   }
+   folds.push({index:f+1,trainN:trn.length,testN:tst.length,start:uniqueDates[trainEnd],end:uniqueDates[Math.min(testEnd-1,n-1)],globalName:TUNE_MODELS[globalIdx].name,base,common,adaptive,trackChoice,customTracks,globalIdx});
+  }
+  if(!folds.length)throw Error('期間分割に失敗しました。対象期間を広げてください。');
+  const fb=$('stabilityFoldRows');fb.innerHTML='';
+  for(const f of folds){
+   const tr=document.createElement('tr');
+   const vals=[`${f.index}回目 ${fmt(f.start)}〜${fmt(f.end)}`,f.trainN.toLocaleString(),f.testN.toLocaleString(),tunePct(f.base.firstWins,f.base.firstKnown),f.globalName,tunePct(f.common.firstWins,f.common.firstKnown),tunePct(f.adaptive.firstWins,f.adaptive.firstKnown),tunePct(f.adaptive.firstPlaces,f.adaptive.firstKnown),tunePct(f.adaptive.top3Hits,f.adaptive.top3Complete)];
+   vals.forEach(v=>tr.appendChild(cell(v)));fb.appendChild(tr);
+  }
+  const tb=$('stabilityTrackRows');tb.innerHTML='';
+  const trackNames=[...new Set(evals.map(x=>x.track))].sort((a,b)=>a.localeCompare(b,'ja'));
+  for(const name of trackNames){
+   const tr=document.createElement('tr'),choices=folds.map(f=>{const idx=f.trackChoice.get(name);if(!f.customTracks.has(name))return '共通';return idx===undefined?'共通':(TUNE_MODELS[idx].factor===0?'0%':Math.round(TUNE_MODELS[idx].factor*100)+'%')});
+   const nums=choices.filter(x=>x!=='共通'&&x!=='—');const distinct=new Set(nums);
+   const tendency=nums.length===0?'共通率中心':distinct.size===1?'同じ補正率':distinct.size===2?'やや変動':'変動大';
+   [name,...choices,tendency].forEach(v=>tr.appendChild(cell(v)));tb.appendChild(tr);
+  }
+  $('stabilityStatus').textContent=`安定性検証完了（帯広除外・平地のみ）：${races.length.toLocaleString()}レース／対象馬 ${evalHorses.toLocaleString()}頭\n開催日ブロック ${uniqueDates.length.toLocaleString()}日／検証 ${folds.length}回\n各回とも過去の調整期間だけで補正率を選び、直後の期間で固定評価しました。\n処理時間 ${((Date.now()-started)/1000).toFixed(1)}秒\n同一レース・同一出走馬で比較。対象日の前日までの履歴のみ。DBへの変更はありません。`;
+  $('stabilityStatus').className='status good';
+ }catch(e){$('stabilityStatus').textContent='検証エラー：'+(e&&e.message?e.message:String(e));$('stabilityStatus').className='status bad'}
+ finally{busy=false;$('stabilityBtn').disabled=false;$('runBtn').disabled=false;$('tuneBtn').disabled=false}
+}
+$('stabilityBtn').addEventListener('click',runStability);
+
+$('tuneBtn').addEventListener('click',runTune);
+$('loadBtn').addEventListener('click',load);$('runBtn').addEventListener('click',run);if(!('indexedDB'in window))setStatus('このブラウザはIndexedDBに対応していません。','bad');
+</script></body></html>
